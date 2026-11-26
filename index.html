@@ -1,0 +1,179 @@
+
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090d0b">
+<title>GYMTRACK</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090d0b;color:#f4f7f5;font-family:Arial,sans-serif;padding:20px;padding-bottom:90px}
+header{display:flex;justify-content:space-between;align-items:center;margin:10px 0 25px}
+.logo{font-size:25px;font-weight:900;letter-spacing:1px}
+.logo span{color:#39df83}
+small,.muted{color:#89958e}
+h2{font-size:20px;margin-top:25px}
+.card{background:#141c17;border:1px solid #26352b;border-radius:15px;padding:16px;margin:12px 0}
+button{background:#39df83;color:#07130b;border:0;border-radius:10px;padding:13px;font-weight:bold;font-size:15px}
+button.secondary{background:#26352b;color:white}
+input,select{width:100%;padding:13px;margin:6px 0;background:#0b110d;border:1px solid #34463a;border-radius:9px;color:white;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{background:#18221b;color:white;padding:12px 0;border-radius:8px;text-align:center;font-size:13px}
+.day.active{background:#39df83;color:#07130b}
+.day.done{border:1px solid #39df83}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.full{width:100%;margin-top:10px}
+.exercise{border-bottom:1px solid #2a362e;padding:12px 0}
+nav{position:fixed;bottom:0;left:0;right:0;background:#111914;border-top:1px solid #26352b;display:flex;justify-content:space-around;padding:13px 5px}
+nav button{background:transparent;color:#aab8ae;padding:8px;font-size:13px}
+nav button.active{color:#39df83}
+.stat{font-size:26px;font-weight:bold;color:#39df83}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">GYM<span>TRACK</span></div>
+<small>YOUR TRAINING. YOUR PROGRESS.</small>
+</header>
+
+<main id="app"></main>
+
+<nav>
+<button class="active" onclick="show('home',this)">Koti</button>
+<button onclick="show('calendar',this)">Kalenteri</button>
+<button onclick="show('history',this)">Historia</button>
+<button onclick="show('progress',this)">Kehitys</button>
+</nav>
+
+<script>
+let workouts=JSON.parse(localStorage.getItem('gymtrack')||'{}');
+let selected=new Date().toISOString().slice(0,10);
+let exercises=[];
+let page='home';
+
+function save(){
+ localStorage.setItem('gymtrack',JSON.stringify(workouts));
+}
+function dateKey(d){return d.toISOString().slice(0,10)}
+function show(p,btn){
+ page=p;
+ document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+ if(btn)btn.classList.add('active');
+ render();
+}
+function render(){
+ const app=document.getElementById('app');
+ if(page==='home'){
+ let count=Object.keys(workouts).length;
+ app.innerHTML=`
+ <div class="card">
+ <small>TERVETULOA TAKAISIN</small>
+ <h2>Treenaa. Kehity. Toista.</h2>
+ <p class="muted">Jokainen treeni vie eteenpäin.</p>
+ <div class="row"><div><div class="stat">${count}</div><small>Kirjattua treeniä</small></div>
+ <button onclick="openWorkout()">+ Uusi treeni</button></div>
+ </div>
+ <h2>Tämän päivän treeni</h2>
+ <div class="card"><p>${selected}</p><button class="full" onclick="openWorkout()">Avaa treenipäivä</button></div>
+ <h2>Viimeisin treeni</h2>
+ ${latestWorkout()}`;
+ }
+ if(page==='calendar'){
+ let d=new Date(selected+'T12:00:00');
+ let year=d.getFullYear(),month=d.getMonth();
+ let first=new Date(year,month,1).getDay();
+ let days=new Date(year,month+1,0).getDate();
+ let offset=(first+6)%7;
+ let html='<div class="row"><button class="secondary" onclick="changeMonth(-1)">‹</button><h2>'+d.toLocaleDateString('fi-FI',{month:'long',year:'numeric'})+'</h2><button class="secondary" onclick="changeMonth(1)">›</button></div>';
+ html+='<div class="grid">'+['Ma','Ti','Ke','To','Pe','La','Su'].map(x=>'<div class="muted">'+x+'</div>').join('');
+ for(let i=0;i<offset;i++)html+='<div></div>';
+ for(let n=1;n<=days;n++){
+ let key=year+'-'+String(month+1).padStart(2,'0')+'-'+String(n).padStart(2,'0');
+ html+=`<div class="day ${key===selected?'active':''} ${workouts[key]?'done':''}" onclick="selectDay('${key}')">${n}</div>`;
+ }
+ html+='</div><div class="card"><h3>'+selected+'</h3><button class="full" onclick="openWorkout()">Avaa päivä</button></div>';
+ app.innerHTML=html;
+ }
+ if(page==='history'){
+ let keys=Object.keys(workouts).sort().reverse();
+ app.innerHTML='<h2>Treenihistoria</h2>'+ (keys.length?keys.map(k=>`<div class="card"><div class="row"><b>${k}</b><button class="secondary" onclick="selected='${k}';openWorkout()">Avaa</button></div><p class="muted">${workouts[k].length} liikettä</p></div>`).join(''):'<p class="muted">Et ole vielä kirjannut treenejä.</p>');
+ }
+ if(page==='progress'){
+ let records=[];
+ Object.keys(workouts).sort().forEach(date=>workouts[date].forEach(e=>records.push({...e,date})));
+ app.innerHTML='<h2>Voimakehitys</h2>';
+ let names=[...new Set(records.map(e=>e.name))];
+ if(!names.length)app.innerHTML+='<p class="muted">Kirjaa ensin treenejä nähdäksesi kehityksesi.</p>';
+ names.forEach(name=>{
+ let items=records.filter(e=>e.name===name);
+ app.innerHTML+=`<div class="card"><b>${name}</b><div class="stat">${items[items.length-1].weight} kg</div><small>Viimeisin kirjattu paino</small><p class="muted">${items.map(x=>x.date+': '+x.weight+' kg').join('<br>')}</p></div>`;
+ });
+ }
+}
+function latestWorkout(){
+ let keys=Object.keys(workouts).sort().reverse();
+ if(!keys.length)return '<p class="muted">Ei vielä treenejä.</p>';
+ let k=keys[0];
+ return `<div class="card"><b>${k}</b><p>${workouts[k].map(e=>e.name).join(', ')}</p></div>`;
+}
+function changeMonth(n){
+ let d=new Date(selected+'T12:00:00');
+ d.setMonth(d.getMonth()+n);
+ selected=dateKey(d);
+ render();
+}
+function selectDay(k){selected=k;render()}
+function openWorkout(){
+ exercises=JSON.parse(JSON.stringify(workouts[selected]||[]));
+ renderEditor();
+}
+function renderEditor(){
+ page='editor';
+ let app=document.getElementById('app');
+ app.innerHTML=`
+ <div class="row"><button class="secondary" onclick="show('calendar')">← Takaisin</button><small>${selected}</small></div>
+ <h2>Kirjaa treeni</h2>
+ <div class="card">
+ <label>Liike</label><input id="name" placeholder="Esim. Penkkipunnerrus">
+ <label>Lihasryhmä</label>
+ <select id="muscle"><option>Rinta</option><option>Selkä</option><option>Olkapäät</option><option>Hauis</option><option>Ojentaja</option><option>Jalat</option><option>Vatsat</option><option>Muu</option></select>
+ <label>Sarjat</label><input id="sets" type="number" value="3">
+ <label>Toistot</label><input id="reps" type="number" value="10">
+ <label>Paino (kg)</label><input id="weight" type="number" step="0.5" placeholder="0">
+ <button class="full" onclick="addExercise()">+ Lisää liike</button>
+ </div>
+ <h2>Tämän päivän liikkeet</h2>
+ <div id="list"></div>
+ <button class="full" onclick="saveWorkout()">TALLENNA TREENI</button>`;
+ updateList();
+}
+function addExercise(){
+ let name=document.getElementById('name').value.trim();
+ if(!name){alert('Kirjoita liikkeen nimi.');return}
+ exercises.push({
+ name,muscle:document.getElementById('muscle').value,
+ sets:Number(document.getElementById('sets').value),
+ reps:Number(document.getElementById('reps').value),
+ weight:Number(document.getElementById('weight').value)||0
+ });
+ updateList();
+ document.getElementById('name').value='';
+}
+function updateList(){
+ document.getElementById('list').innerHTML=exercises.map((e,i)=>`
+ <div class="exercise"><div class="row"><b>${e.name}</b>
+ <button class="secondary" onclick="removeExercise(${i})">Poista</button></div>
+ <small>${e.muscle} · ${e.sets} sarjaa · ${e.reps} toistoa · ${e.weight} kg</small></div>`).join('')||'<p class="muted">Lisää ensimmäinen liike.</p>';
+}
+function removeExercise(i){exercises.splice(i,1);updateList()}
+function saveWorkout(){
+ if(!exercises.length){alert('Lisää vähintään yksi liike.');return}
+ workouts[selected]=exercises;
+ save();
+ show('home');
+}
+render();
+</script>
+</body>
+</html>
